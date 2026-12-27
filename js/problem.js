@@ -357,10 +357,13 @@ function build(root, data, judge) {
     // The browser version lets a program open files, so its samples can pass where the judge would see no output.
     const files = judge.runNote ? [] : [...new Set(r.results.flatMap((x) => x.opened ?? []))].filter((n) => /(^|[^a-z])(in|out)(put)?([^a-z]|$)/i.test(n));
     const note = (passed < count || !judged || told) && judge.runNote?.({ judged, told });
+    const summary = [
+      judged && `${passed} of ${count} ${count === 1 ? 'sample' : 'samples'} passed${failures.length ? '.' : ''}`,
+      out === panels.tests && failures.length > 0 &&
+        `Sample runtime failures: ${failures.map(([status, total]) => `${total} ${RUN_WORDS[status]}`).join(', ')}.`,
+    ].filter(Boolean).join(' ');
     fill(out,
-      judged && h('p', { class: `headline ${passed === count && !failures.length ? 'good' : 'bad'}` }, `${passed} of ${count} ${count === 1 ? 'sample' : 'samples'} passed`),
-      out === panels.tests && failures.length > 0 && h('p', { class: 'headline bad' },
-        `Sample runtime failures: ${failures.map(([status, total]) => `${total} ${RUN_WORDS[status]}`).join(', ')}.`),
+      summary && h('p', { class: `headline ${passed === count && !failures.length ? 'good' : 'bad'}` }, summary),
       note && h('p', { class: 'muted' }, note),
       files.length > 0 && h('p', { class: 'muted' }, `Your program opens ${files.join(' and ')}. Leave that out before you submit, unless the statement names ${files.length === 1 ? 'this file' : 'these files'}.`),
       r.results.map((x, i) => {

@@ -14,10 +14,18 @@ test('runtime failures are counted separately, even without expected answers', (
   const results = ['passed', 'crashed', 'timeout', 'output_limit', 'ran', 'failed'].map((status, index) => ({ index, status }));
   const tests = [{ expected: '42' }, { expected: null }, {}, { expected: '42' }, {}, {}];
   assert.deepEqual(summarizeSamples(results, tests), {
-    passed: 1, count: 2, told: true, failures: [['crashed', 1], ['timeout', 1], ['output_limit', 1]],
+    passed: 1, count: 3, told: true, failures: [['crashed', 1], ['timeout', 1], ['output_limit', 1]],
   });
   assert.deepEqual(summarizeSamples(results.slice(0, 2), tests), {
     passed: 1, count: 1, told: false, failures: [['crashed', 1]],
+  });
+});
+
+test('a timed-out sample with an expected answer counts in the pass total', () => {
+  const results = [{ index: 0, status: 'passed' }, { index: 1, status: 'timeout' }];
+  const tests = [{ expected: '42' }, { expected: '42' }];
+  assert.deepEqual(summarizeSamples(results, tests), {
+    passed: 1, count: 2, told: false, failures: [['timeout', 1]],
   });
 });
 
