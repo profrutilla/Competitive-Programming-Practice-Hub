@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>CF Practice</title>
+<script src="/js/theme.js"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="appbar">
+  <a class="brand" href="#/">CF Practice</a>
+  <nav aria-label="Main">
+    <a href="#/upsolve" data-nav="home">Problems</a>
+    <a href="#/settings" data-nav="settings">Settings</a>
+  </nav>
+  <button type="button" id="theme" class="small">Dark mode</button>
+</header>
+<p id="offline" class="offline" role="alert" hidden></p>
+<main id="main" tabindex="-1"><p class="pad muted">Loading</p></main>
+<noscript><p class="pad">This app needs JavaScript.</p></noscript>
+<script src="/helper/bridge.js"></script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>
