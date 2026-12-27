@@ -9,6 +9,7 @@ import { renderMath } from './math.js';
 import { sanitize } from './sanitize.js';
 import { compilerSteps, STD } from './setup.js';
 import { splitter } from './split.js';
+import { summarizeSamples } from './sample-summary.js';
 
 const SHOW_LIMIT = 20000;
 
@@ -348,11 +349,8 @@ function build(root, data, judge) {
       if (compiler && !compiler.found) return fill(out, compilerSteps(recheckCompiler));
       return fill(out, h('p', { class: 'headline bad' }, 'Compile error'), compileOutput(r.compileOutput, editor.goTo, judge.ownFiles?.()));
     }
-    const passed = r.results.filter((x) => x.status === 'passed').length;
-    const expected = (x, i) => (tests[x.index] || tests[i]).expected !== undefined;
-    // Without an expected output an official grader may still have said whether the answer is right.
-    const told = r.results.some((x, i) => !expected(x, i) && ['passed', 'failed'].includes(x.status));
-    const count = r.results.filter((x, i) => expected(x, i) || (told && x.status !== 'ran')).length;
+    const { passed, count, told, failures } = summarizeSamples(r.results, tests);
+    const expected = (x, i) => (tests[x.index] || tests[i]).expected != null;
     const judged = out === panels.tests && count > 0;
     const words = { ...RUN_WORDS, ...judge.runWords?.() };
     const several = out === panels.tests && tests.length > 1;
@@ -360,7 +358,9 @@ function build(root, data, judge) {
     const files = judge.runNote ? [] : [...new Set(r.results.flatMap((x) => x.opened ?? []))].filter((n) => /(^|[^a-z])(in|out)(put)?([^a-z]|$)/i.test(n));
     const note = (passed < count || !judged || told) && judge.runNote?.({ judged, told });
     fill(out,
-      judged && h('p', { class: `headline ${passed === count ? 'good' : 'bad'}` }, `${passed} of ${count} ${count === 1 ? 'sample' : 'samples'} passed`),
+      judged && h('p', { class: `headline ${passed === count && !failures.length ? 'good' : 'bad'}` }, `${passed} of ${count} ${count === 1 ? 'sample' : 'samples'} passed`),
+      out === panels.tests && failures.length > 0 && h('p', { class: 'headline bad' },
+        `Sample runtime failures: ${failures.map(([status, total]) => `${total} ${RUN_WORDS[status]}`).join(', ')}.`),
       note && h('p', { class: 'muted' }, note),
       files.length > 0 && h('p', { class: 'muted' }, `Your program opens ${files.join(' and ')}. Leave that out before you submit, unless the statement names ${files.length === 1 ? 'this file' : 'these files'}.`),
       r.results.map((x, i) => {

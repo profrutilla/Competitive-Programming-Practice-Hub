@@ -7,14 +7,31 @@ const CACHE_SIZE = 4;
 
 export const CLANG_VERSION = '22';
 export const resetCompilerCache = () => {};
-export const findCompiler = async () => ({
-  name: 'Clang', version: CLANG_VERSION, bits: null, path: '',
-  note: 'Built into this extension and runs inside your browser. Codeforces compiles your submission with GCC.',
-});
+const COMPILER_FILES = [
+  './compile-worker.js', './run-worker.js', './clang/bundle.js', './clang/llvm-resources.tar',
+  './clang/llvm.core.wasm', './clang/llvm.core2.wasm', './clang/llvm.core3.wasm', './clang/llvm.core4.wasm',
+  './clang/cpp17.pch', './clang/cpp20.pch', './clang/cpp23.pch', './clang/support.o',
+];
+export async function findCompiler(fetch = globalThis.fetch) {
+  const available = await Promise.all(COMPILER_FILES.map(async (file) => {
+    try {
+      const response = await fetch(new URL(file, import.meta.url));
+      // Existence is enough; don't read the compiler binaries into memory here.
+      await response.body?.cancel();
+      return response.ok;
+    } catch { return false; }
+  }));
+  return available.every(Boolean) ? {
+    name: 'Clang', version: CLANG_VERSION, bits: null, path: '',
+    note: 'Runs inside your browser. Codeforces compiles your submission with GCC.',
+  } : null;
+}
 
 // A number with decimals may have more or fewer digits than the sample: 0.8333333333 for 0.833333333.
-const DECIMAL = /^-?\d+\.\d+$/;
-const near = (got, wanted) => DECIMAL.test(wanted) && /^-?\d+(\.\d*)?(e[-+]?\d+)?$/i.test(got) && Math.abs(got - wanted) <= 1e-6 * Math.max(1, Math.abs(wanted));
+const DECIMAL = /^[+-]?(?:\d+\.\d*|\.\d+)$/;
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const near = (got, wanted) => DECIMAL.test(wanted) && NUMBER.test(got) && Number.isFinite(Number(wanted))
+  && Math.abs(got - wanted) <= 1e-6 * Math.max(1, Math.abs(wanted));
 
 /** Is what the program printed (`a`) the same as the sample output (`b`)? */
 export const sameTokens = (a, b) => {
@@ -74,7 +91,8 @@ const ANY_ANSWER = /\bgood_count\b|\bmin_wa\b/;
 export function graderSays({ stdout, stderr }, { files }) {
   if (WRONG.test(stdout) || WRONG.test(stderr)) return 'failed';
   const lines = (stdout.trim() ? stdout : stderr).split('\n').filter((l) => l.trim());
-  const right = stdout.trim() ? lines.length > 0 && lines.every((l) => RIGHT.test(l) && !/\bfalse$/.test(l.trim())) : lines.some((l) => RIGHT.test(l));
+  const accepted = (line) => RIGHT.test(line) && !/\bfalse$/i.test(line.trim());
+  const right = stdout.trim() ? lines.length > 0 && lines.every(accepted) : lines.some(accepted);
   return right && !Object.values(files).some((text) => ANY_ANSWER.test(text)) ? 'passed' : null;
 }
 

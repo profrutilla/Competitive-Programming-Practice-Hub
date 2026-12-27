@@ -1,5 +1,6 @@
 // The app's API, without any HTTP: shared by the local server and the browser-only version.
 import { HttpError } from './errors.js';
+import { parseProblemKey } from './cf.js';
 import { STATUSES, searchProblems, submissionUrl, suggest } from './recommend.js';
 
 /** Returns a function that finds and runs the handler for one request, or throws HttpError. */
@@ -20,7 +21,7 @@ export function createDispatch(parts) {
 function problemId(text) {
   if (/^OJUZ-[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(text)) return text; // oj.uz names are case-sensitive
   const id = text.toUpperCase();
-  if (!/^(\d{1,8}([A-Z]\d{0,2})?|CSES-[1-9]\d{0,7})$/.test(id)) throw new HttpError(400, 'That is not a problem id.');
+  if (!parseProblemKey(id) && !/^(\d{1,8}|CSES-[1-9]\d{0,7})$/.test(id)) throw new HttpError(400, 'That is not a problem id.');
   return id;
 }
 

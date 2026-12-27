@@ -1,5 +1,5 @@
 // Holds the person's settings and Codeforces data in memory, keeps them on disk, and syncs them.
-import { createCfClient, isFinal } from './cf.js';
+import { createCfClient, isFinal, problemKey } from './cf.js';
 import { buildView } from './recommend.js';
 
 const HOUR = 3_600_000;
@@ -54,7 +54,7 @@ export async function createTracker({
     const [key] = Object.keys(part);
     if (JSON.stringify(account[key]) === JSON.stringify(part[key])) return;
     account = { ...account, ...part };
-    if (key !== 'user') changed();
+    changed();
     saveAccount();
   }
 
@@ -152,7 +152,7 @@ export async function createTracker({
         await fetchSubmissions(NEWEST);
       } catch { /* try again at the next poll */ }
       for (const [id, w] of watches) {
-        const done = account.submissions.some((s) => `${s.contestId}${s.index}` === id && isFinal(s)
+        const done = account.submissions.some((s) => problemKey(s) === id && isFinal(s)
           && !w.finalBefore.has(s.id) && s.createdAt >= w.startedAt - CLOCK_SKEW);
         if (done || Date.now() - w.startedAt >= watchLimitMs) watches.delete(id);
       }
@@ -168,7 +168,7 @@ export async function createTracker({
     get rating() { return account.user?.rating ?? null; },
     get watching() { return watches.size; },
 
-    submissionsOf: (id) => account.submissions.filter((s) => `${s.contestId}${s.index}` === id),
+    submissionsOf: (id) => account.submissions.filter((s) => problemKey(s) === id),
 
     state: () => ({
       handle: settings.handle,

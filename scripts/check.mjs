@@ -66,7 +66,7 @@ try {
     runNode(['--check', file], `Syntax check failed: ${file}`);
   }
   console.log(`JavaScript: ${files.length} first-party files passed syntax checks.`);
-  runNode(['--test', join(root, 'scripts', 'codeforces.test.mjs'), join(root, 'scripts', 'security.test.mjs')], 'Extension tests failed.');
+  runNode(['--test', ...['codeforces', 'security', 'bug-review'].map((name) => join(root, 'scripts', `${name}.test.mjs`))], 'Extension tests failed.');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
