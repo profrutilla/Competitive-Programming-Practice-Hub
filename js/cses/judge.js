@@ -83,7 +83,8 @@ export function csesJudge(taskId) {
         if (!run.known) return { submissions, stop: 'Your earlier submissions could not be read before sending, so the app cannot tell which one is new. Look at the list on CSES.' };
         const fresh = submissions.map((s) => s.id).filter((n) => !run.known.has(n));
         if (!fresh.length) return { submissions };
-        run.submissionId = Math.max(...fresh);
+        if (fresh.length !== 1) return { submissions, stop: 'More than one new submission appeared. Check your submissions on CSES to see which one is yours.' };
+        [run.submissionId] = fresh;
       }
       return { submission: await loadResult(run.submissionId), submissions };
     },

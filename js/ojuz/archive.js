@@ -19,11 +19,16 @@ async function inflate(bytes, limit, format = 'deflate-raw') {
   return all;
 }
 
-/** Returns [{path, bytes}] without folders. `want(path, size)` may leave files out before they are unpacked. */
-export async function unpack(name, data, want) {
+/** Returns the selected files and the total bytes expanded, including skipped data from compressed TARs. */
+export async function unpack(name, data, want, limit = MAX_TOTAL) {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  if (/\.zip$/i.test(name)) return unzip(bytes, want);
-  return untar(/z$/i.test(name) ? await inflate(bytes, MAX_TOTAL, 'gzip') : bytes, want);
+  if (/\.zip$/i.test(name)) {
+    const files = await unzip(bytes, want, limit);
+    return { files, size: files.reduce((sum, f) => sum + f.bytes.byteLength, 0) };
+  }
+  const tar = /z$/i.test(name) ? await inflate(bytes, limit, 'gzip') : bytes;
+  if (tar.byteLength > limit) throw new Error('The attachment is too big.');
+  return { files: untar(tar, want), size: tar.byteLength };
 }
 export const isArchive = (name) => /\.(zip|tar|tgz|tar\.gz)$/i.test(name);
 
@@ -38,6 +43,7 @@ export function untar(bytes, want = () => true) {
     const prefix = text(at + 257, 5) === 'ustar' ? text(at + 345, 155) : '';
     const path = cleanPath((prefix ? `${prefix}/` : '') + text(at, 100));
     const type = String.fromCharCode(bytes[at + 156] || 48);
+    if (size > bytes.length - at - 512) throw new Error('The attachment is damaged.');
     if (type === '0' && path && want(path, size)) files.push({ path, bytes: bytes.slice(at + 512, at + 512 + size) });
     at += 512 + Math.ceil(size / 512) * 512;
     if (files.length > MAX_FILES) throw new Error('The attachment has too many files.');
@@ -45,7 +51,7 @@ export function untar(bytes, want = () => true) {
   return files;
 }
 
-export async function unzip(data, want = () => true) {
+export async function unzip(data, want = () => true, limit = MAX_TOTAL) {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
@@ -73,9 +79,10 @@ export async function unzip(data, want = () => true) {
     const from = start + 30 + view.getUint16(start + 26, true) + view.getUint16(start + 28, true);
     const body = bytes.subarray(from, from + packed);
     if (method !== 0 && method !== 8) throw new Error('The attachment is packed in an unknown way.');
-    const content = method === 0 ? body.slice() : await inflate(body, MAX_TOTAL - total);
+    if (packed > bytes.length - from) throw new Error('The attachment is damaged.');
+    if (method === 0 && body.length > limit - total) throw new Error('The attachment is too big.');
+    const content = method === 0 ? body.slice() : await inflate(body, limit - total);
     total += content.length;
-    if (total > MAX_TOTAL) throw new Error('The attachment is too big.');
     files.push({ path, bytes: content });
   }
   return files;

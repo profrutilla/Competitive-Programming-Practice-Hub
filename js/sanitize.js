@@ -14,6 +14,7 @@ const NUMERIC = {
   img: ['width', 'height'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'], col: ['span'], colgroup: ['span'], ol: ['start'],
 };
 const MAX_DEPTH = 200;
+const IMAGE_HOSTS = new Set(['codeforces.com', 'espresso.codeforces.com', 'cdn-mirror.codeforces.com', 'cses.fi', 'oj.uz', 'static.oj.uz']);
 
 // An absolute http(s) URL, or null.
 export function safeUrl(value) {
@@ -23,6 +24,15 @@ export function safeUrl(value) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   if (url.username || url.password) return null;
   return url.href;
+}
+
+export function statementImage(value) {
+  const href = safeUrl(value);
+  if (!href) return null;
+  const url = new URL(href);
+  if (!IMAGE_HOSTS.has(url.host)) return { href, src: null };
+  url.protocol = 'https:';
+  return { href, src: url.href };
 }
 
 export function sanitize(html) {
@@ -53,11 +63,20 @@ function copyElement(node, to, depth) {
     if (v && /^\d{1,4}$/.test(v)) el.setAttribute(name, v);
   }
   if (tag === 'img') {
-    const src = safeUrl(node.getAttribute('src'))?.replace(/^http:/, 'https:'); // the page's CSP only allows https images
-    if (!src) return;
+    const image = statementImage(node.getAttribute('src'));
+    if (!image) return;
+    if (!image.src) {
+      const link = document.createElement('a');
+      link.href = image.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Open external statement image';
+      to.append(link);
+      return;
+    }
     el.setAttribute('referrerpolicy', 'no-referrer');
     el.setAttribute('alt', node.getAttribute('alt') || 'Image from the statement');
-    el.setAttribute('src', src);
+    el.setAttribute('src', image.src);
   }
   if (tag === 'a') {
     const href = safeUrl(node.getAttribute('href'));

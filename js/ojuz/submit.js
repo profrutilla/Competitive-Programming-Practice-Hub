@@ -11,7 +11,9 @@ const norm = (s) => String(s ?? '').replace(/\r\n?/g, '\n');
  * Runs inside the oj.uz page (main world), so it must not use anything from this file. `op`: look, fill, press or result.
  * `run` names one submission. The page and its tab (sessionStorage) remember it, and who pressed the button: the app or the person.
  */
-function inPage(op, { run, language, texts } = {}) {
+export function inPage(origin, op, { run, language, texts, path } = {}) {
+  if (location.origin !== origin) return null;
+  if ((op === 'fill' || op === 'press') && (!path || location.pathname.replace(/\/$/, '') !== path)) return null;
   const text = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const challenge = Boolean(window._cf_chl_opt) || /^(just a moment|attention required)/i.test(document.title);
   const loaded = performance.timeOrigin; // another number after a reload
@@ -147,9 +149,14 @@ export function createSubmitter({
   stepMs = 700, pageMs = 90_000, personMs = 5 * 60_000, answerMs = 90_000, askAfterMs = 6000, settleMs = 10_000, callMs = 10_000, reloadMs = 15_000, quietMs = 60_000,
 } = {}) {
   /** Resolves to null when the page cannot be asked now: still loading, an error page, or stopped by a dialog. */
-  const ask = async (tab, op, args) => {
-    const call = chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: inPage, args: [op, args ?? {}] });
-    return Promise.race([call.then(([answer]) => answer?.result ?? null, () => null), sleep(callMs).then(() => null)]);
+  const ask = async (tab, op, args, documentId) => {
+    if ((op === 'fill' || op === 'press') && !documentId) return null;
+    const target = documentId ? { tabId: tab.id, documentIds: [documentId] } : { tabId: tab.id };
+    const call = chrome.scripting.executeScript({ target, world: 'MAIN', func: inPage, args: [SITE, op, args ?? {}] });
+    return Promise.race([call.then(([answer]) => {
+      if (op === 'look' && answer?.result) return { ...answer.result, documentId: answer.documentId };
+      return answer?.result ?? null;
+    }, () => null), sleep(callMs).then(() => null)]);
   };
   const exists = (tabId) => chrome.tabs.get(tabId).then((t) => t ?? null, () => null);
   const urlOf = (t) => (t.url && t.url !== 'about:blank' ? t.url : t.pendingUrl) ?? '';
@@ -199,6 +206,7 @@ export function createSubmitter({
     let moves = 0;
     let refusals = 0;
     let form = null;
+    let formDocumentId;
     const after = (key, ms) => now() - (since[key] ??= now()) >= ms;
     const person = async (key, code, message, late) => {
       if (waiting?.key === key) return;
@@ -251,16 +259,19 @@ export function createSubmitter({
       if (waiting && waiting.key !== 'check') { waiting = null; deadline = Math.max(deadline, now() + pageMs); }
 
       if (!form) {
+        if (!p.documentId) throw new OjError('form_changed', 'The browser could not identify the oj.uz submit page.');
         if (p.editors !== files.length) throw new OjError('form_changed', `The page asks for ${p.editors} ${p.editors === 1 ? 'file' : 'files'}, and the app has ${files.length}.`);
         const sorted = orderFiles(files, p.names);
         if (!sorted) throw new OjError('form_changed', `The page calls the files ${p.names.join(' and ')}, and the app has ${files.map((f) => f.name).join(' and ')}.`);
         const option = chooseLanguage(p.languages, wanted);
         if (!option) throw new OjError('form_changed', 'The page does not offer C++.');
-        form = { run, language: option.value, texts: sorted.map((f) => f.text) };
+        form = { run, language: option.value, texts: sorted.map((f) => f.text), path };
+        formDocumentId = p.documentId;
         onProgress(`Filling in your code as ${option.text}.`);
       }
-      const got = await ask(tab, 'fill', form);
-      if (!got) continue;
+      if (p.documentId !== formDocumentId) throw new OjError('form_changed', 'The oj.uz submit page changed before the code was sent.');
+      const got = await ask(tab, 'fill', form, formDocumentId);
+      if (!got) throw new OjError('form_changed', 'The oj.uz submit page changed before the code could be filled in.');
       if (got.language !== form.language || !got.texts.every((s, i) => norm(s) === norm(form.texts[i]))) {
         throw new OjError('form_changed', 'The code did not fit into the oj.uz form unchanged.');
       }
@@ -273,7 +284,7 @@ export function createSubmitter({
 
       onProgress('Sending your code to oj.uz.');
       onPress(true); // from here on every doubt counts as "may have been submitted"
-      const answer = await ask(tab, 'press', form);
+      const answer = await ask(tab, 'press', form, formDocumentId);
       if (!['changed', 'button', 'check', 'incomplete'].includes(answer)) return; // pressed, now or by the person, or no answer
       onPress(false); // the page says that it was not pressed
       if (++refusals > 5) throw new OjError('form_changed', answer === 'incomplete' ? 'The form on oj.uz asks for something more.' : 'The form changed while it was being filled in.');
