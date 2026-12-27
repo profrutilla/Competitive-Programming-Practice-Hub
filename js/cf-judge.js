@@ -14,6 +14,7 @@
 // `judged`: something was compared; `told`: the grader itself said if the answer is right. Optional.
 // send(run, source, language, onProgress), then poll(run) -> {submission, submissions?, stop?, note?} until the verdict is final.
 // unfinished() -> what the last visit left open, as fields of a run: {code, error, uncertain?} or {submissionId, paused: true}, or null. Optional.
+import { contestArea } from '../core/cf.js';
 import { api, get } from './api.js';
 import { app, refreshState } from './state.js';
 import { checkExtension, onExtension, requestStatement, requestSubmit } from './ext.js';
@@ -21,6 +22,7 @@ import { h, ratingEl } from './dom.js';
 import { installSteps } from './setup.js';
 
 const submissionsOf = async (problem) => (await get(`/api/problem/${problem.id}`)).submissions;
+const contestPage = (problem) => `https://codeforces.com/${contestArea(problem.contestId)}/${problem.contestId}`;
 
 export const codeforcesJudge = {
   name: 'Codeforces',
@@ -57,8 +59,9 @@ export const codeforcesJudge = {
   submissionsAfterSync: submissionsOf,
 
   submitLanguage: () => app.state?.settings.submitLanguage || 'C++23',
-  submitPage: (problem) => `https://codeforces.com/contest/${problem.contestId}/submit/${problem.index}`,
-  mySubmissions: (problem) => `https://codeforces.com/contest/${problem.contestId}/my`,
+  submitPage: (problem) => contestArea(problem.contestId) === 'gym'
+    ? `${contestPage(problem)}/submit` : `${contestPage(problem)}/submit/${problem.index}`,
+  mySubmissions: (problem) => `${contestPage(problem)}/my`,
   sending: 'Opening Codeforces.',
   pollMs: 3000,
   giveUpMs: 190000,

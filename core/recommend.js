@@ -1,10 +1,8 @@
 // Pure functions over the problem catalogue and the person's submissions.
-import { isFinal } from './cf.js';
+import { contestArea, isFinal } from './cf.js';
 
-const GYM_START = 100_000;
-const area = (contestId) => (contestId >= GYM_START ? 'gym' : 'contest');
-export const submissionUrl = (s) => `https://codeforces.com/${area(s.contestId)}/${s.contestId}/submission/${s.id}`;
-const problemUrl = (p) => (p.contestId >= GYM_START
+export const submissionUrl = (s) => `https://codeforces.com/${contestArea(s.contestId)}/${s.contestId}/submission/${s.id}`;
+const problemUrl = (p) => (contestArea(p.contestId) === 'gym'
   ? `https://codeforces.com/gym/${p.contestId}/problem/${p.index}`
   : `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`);
 
@@ -15,7 +13,6 @@ const newestFirst = (a, b) => b.contestId - a.contestId || byIndex(a.index, b.in
 /** Combines everything known into Problem objects. */
 export function buildView({ catalogue, submissions, ratedContests }) {
   const solvedIds = new Set();
-  const solvedNames = new Set();
   const attemptedIds = new Set();
   const judgedIds = new Set(); // attempts that compiled
   const raw = new Map(catalogue.map((p) => [idOf(p), p]));
@@ -26,7 +23,6 @@ export function buildView({ catalogue, submissions, ratedContests }) {
     if (!raw.has(id)) raw.set(id, { ...s, solvedCount: null });
     if (s.verdict === 'OK') {
       solvedIds.add(id);
-      solvedNames.add(s.name);
     } else if (isFinal(s)) {
       attemptedIds.add(id);
       if (s.verdict !== 'COMPILATION_ERROR') judgedIds.add(id);
@@ -42,7 +38,7 @@ export function buildView({ catalogue, submissions, ratedContests }) {
       name: p.name,
       rating: p.rating,
       tags: p.tags,
-      solved: solvedIds.has(id) || solvedNames.has(p.name),
+      solved: solvedIds.has(id),
       attempted: attemptedIds.has(id),
       url: problemUrl(p),
       solvedCount: p.solvedCount,
@@ -167,7 +163,7 @@ export function suggest(view, { rating = null, count = 10, min = null, max = nul
 
   const { overall, tags } = view.acceptance;
   const next = random(seed);
-  const newest = view.problems.find((p) => p.contestId < GYM_START)?.contestId ?? 1;
+  const newest = view.problems.find((p) => contestArea(p.contestId) === 'contest')?.contestId ?? 1;
   const mostSolved = pool.reduce((m, p) => Math.max(m, p.solvedCount ?? 0), 1);
 
   const scored = pool.map((p) => {

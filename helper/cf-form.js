@@ -51,7 +51,7 @@
     const byIndex = form.querySelector('[name="submittedProblemIndex"]');
     if (byIndex) {
       // The letter alone says nothing about the contest, so the address must.
-      if (!new RegExp(`^/contest/${job.contestId}/submit(/|$)`).test(path)) return null;
+      if (!new RegExp(`^/(contest|gym)/${job.contestId}/submit(/|$)`).test(path)) return null;
       if (byIndex.tagName !== 'SELECT') return { el: byIndex, value: job.index };
       const want = job.index.toUpperCase();
       const hits = Array.from(byIndex.options).filter((o) => !o.disabled && o.value.toUpperCase() === want);

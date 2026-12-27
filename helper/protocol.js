@@ -1,4 +1,5 @@
 // Validation and URL rules shared by the service worker and the tests. No chrome.* here.
+import { contestArea } from '../core/cf.js';
 
 export const APP_ORIGINS = ['http://127.0.0.1:4737', 'http://localhost:4737'];
 export const CF_ORIGIN = 'https://codeforces.com';
@@ -47,6 +48,10 @@ export function validateRequest(msg) {
 
 /** Pages to try, in order. */
 export function targetsFor({ type, contestId, index }) {
+  if (contestArea(contestId) === 'gym') {
+    const base = `${CF_ORIGIN}/gym/${contestId}`;
+    return [type === 'statement' ? `${base}/problem/${index}` : `${base}/submit`];
+  }
   return type === 'statement'
     ? [`${CF_ORIGIN}/problemset/problem/${contestId}/${index}`, `${CF_ORIGIN}/contest/${contestId}/problem/${index}`]
     : [`${CF_ORIGIN}/contest/${contestId}/submit`, `${CF_ORIGIN}/problemset/submit`];
@@ -61,5 +66,7 @@ export function isSubmissionsPage(url, contestId) {
   let u;
   try { u = new URL(url); } catch { return false; }
   if (u.origin !== CF_ORIGIN) return false;
-  return new RegExp(`^/contest/${contestId}/my/?$`).test(u.pathname) || /^\/problemset\/status\/?$/.test(u.pathname);
+  const area = contestArea(contestId);
+  return new RegExp(`^/${area}/${contestId}/my/?$`).test(u.pathname)
+    || (area === 'contest' && /^\/problemset\/status\/?$/.test(u.pathname));
 }

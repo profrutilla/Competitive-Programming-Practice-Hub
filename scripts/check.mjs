@@ -53,15 +53,20 @@ function* javascriptFiles(dir, relative = '') {
   }
 }
 
+function runNode(args, failure) {
+  const result = spawnSync(process.execPath, args, { stdio: 'inherit' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(failure);
+}
+
 try {
   checkManifest();
   const files = [...javascriptFiles(root)];
   for (const file of files) {
-    const result = spawnSync(process.execPath, ['--check', file], { stdio: 'inherit' });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Syntax check failed: ${file}`);
+    runNode(['--check', file], `Syntax check failed: ${file}`);
   }
   console.log(`JavaScript: ${files.length} first-party files passed syntax checks.`);
+  runNode(['--test', join(root, 'scripts', 'codeforces.test.mjs')], 'Codeforces tests failed.');
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

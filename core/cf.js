@@ -3,6 +3,7 @@
 
 export const DEFAULT_GAP_MS = 2100;
 const API = 'https://codeforces.com/api/';
+export const contestArea = (contestId) => (contestId >= 100_000 ? 'gym' : 'contest');
 
 /** kind: 'network' | 'bad_response' | 'api' | 'not_found' | 'limit' | 'aborted' */
 export class CfError extends Error {
