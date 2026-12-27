@@ -3,6 +3,7 @@
 import {
   isAppSender, isCodeforcesSender, isSubmissionsPage, loginUrl, targetsFor, validateRequest, CF_ORIGIN,
 } from './protocol.js';
+import { aceInPage } from './cf-ace.js';
 
 const AUTO_MS = 60_000;          // limit for a page that needs nothing from the person
 const PERSON_MS = 5 * 60_000;    // limit for sign-in, captcha or Cloudflare check
@@ -28,6 +29,7 @@ const save = (job) => chrome.storage.session.set({ [`job:${job.id}`]: job });
 const jobId = (sender, reqId) => `${sender.tab.id}:${sender.documentId}:${typeof reqId}:${reqId}`;
 const getJob = async (id) => (await chrome.storage.session.get(`job:${id}`))[`job:${id}`];
 const jobForTab = async (tabId) => (await allJobs()).find((j) => j.state === 'active' && j.tabId === tabId);
+const targetPaths = (job) => targetsFor(job).map((url) => new URL(url).pathname);
 
 /* ---------- talking to the app page ---------- */
 
@@ -128,7 +130,7 @@ function nextStep(job, url) {
   const base = { attempt: job.attempt, contestId: job.contestId, index: job.index };
   if (job.type === 'statement') return { step: 'statement', ...base };
   if (job.clicked) return { step: 'observe', landed: isSubmissionsPage(url, job.contestId), ...base };
-  return { step: 'submit', source: job.source, language: job.language, ...base };
+  return { step: 'submit', source: job.source, language: job.language, paths: targetPaths(job), ...base };
 }
 
 const MSG = {
@@ -204,23 +206,15 @@ async function markClicked(job, nonce) {
   await save(job);
 }
 
-/** Runs in the page's own world, where the ACE editor object lives. source null = only read. */
-function aceInPage(source) {
-  const el = document.querySelector('form.submit-form .ace_editor, form .ace_editor');
-  if (!el) return { present: false };
-  const editor = el.env?.editor ?? (window.ace ? window.ace.edit(el) : null);
-  if (!editor) return { present: true, value: null };
-  if (source !== null) editor.setValue(source, -1);
-  return { present: true, value: editor.getValue() };
-}
-
-async function ace(job, source) {
+async function ace(job, documentId, source) {
+  if (!documentId) return false;
   const run = chrome.scripting.executeScript({
-    target: { tabId: job.tabId }, world: 'MAIN', func: aceInPage, args: [source], injectImmediately: true,
+    target: { tabId: job.tabId, documentIds: [documentId] }, world: 'MAIN',
+    func: aceInPage, args: [CF_ORIGIN, targetPaths(job), source], injectImmediately: true,
   });
   const late = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
   const [{ result }] = await Promise.race([run, late]);
-  return !result.present || result.value?.replace(/\r\n?/g, '\n') === job.source;
+  return Boolean(result && (!result.present || result.value?.replace(/\r\n?/g, '\n') === job.source));
 }
 
 async function onCodeforcesMessage(m, sender) {
@@ -229,12 +223,12 @@ async function onCodeforcesMessage(m, sender) {
   if (m.kind === 'ready') return nextStep(job, sender.url);
   if (m.kind === 'report') { await onReport(job, m, sender); return { ok: true }; }
   if (job.type !== 'submit') return { ok: false };
-  if (m.kind === 'ace') return { ok: !job.clicked && await ace(job, job.source).catch(() => false) };
+  if (m.kind === 'ace') return { ok: !job.clicked && await ace(job, sender.documentId, job.source).catch(() => false) };
   if (m.kind === 'claim') {
     // The same page may ask again if our answer was lost; it presses the button once at most.
     if (job.clicked) return { go: job.clickNonce === m.nonce };
     if (Date.now() > job.deadline) return { go: false };
-    if (!await ace(job, null).catch(() => false)) return { go: false, retry: true };
+    if (!await ace(job, sender.documentId, null).catch(() => false)) return { go: false, retry: true };
     await markClicked(job, m.nonce);
     progress(job, 'Submitting to Codeforces.');
     return { go: true };

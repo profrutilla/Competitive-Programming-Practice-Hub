@@ -30,6 +30,6 @@
     "128": "icons/128.png"
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://codeforces.com https://cses.fi https://oj.uz https://static.oj.uz; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://codeforces.com https://cses.fi https://oj.uz https://static.oj.uz; style-src 'self' 'unsafe-inline'; img-src 'self' https://codeforces.com https://espresso.codeforces.com https://cdn-mirror.codeforces.com https://cses.fi https://oj.uz https://static.oj.uz; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
   }
 }

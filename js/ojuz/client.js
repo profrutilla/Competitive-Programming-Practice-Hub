@@ -13,6 +13,38 @@ const MAX_ARCHIVE = 40 * 1024 * 1024;
 const MAX_PDF = 25 * 1024 * 1024;
 const MAX_TEXT = 4 * 1024 * 1024; // a bigger sample file would only slow the page down
 const MAX_PICTURE = 1_100_000; // IOI13_artclass has 36 pictures as numbers; the two smallest are enough to run
+const MAX_ATTACHMENTS = 32;
+const MAX_PROBLEM_BYTES = 64 * 1024 * 1024;
+
+export async function readFileBytes(res, limit) {
+  const tooBig = () => new OjError('unknown', 'The file is too big.');
+  if (Number(res.headers.get('content-length')) > limit) throw tooBig();
+  if (!res.body) return new Uint8Array();
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        reader.cancel().catch(() => {});
+        throw tooBig();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
 
 function base64(bytes) {
   let s = '';
@@ -72,21 +104,18 @@ export function createClient({
   });
   const file = (url, limit) => request(url, async (res) => {
     if (res.status !== 200) throw new OjError(res.status === 404 ? 'not_found' : 'unknown', `oj.uz answered with error ${res.status} for a file.`);
-    if (Number(res.headers.get('content-length')) > limit) throw new OjError('unknown', 'The file is too big.');
-    return new Uint8Array(await res.arrayBuffer());
+    return readFileBytes(res, limit);
   });
 
-  async function readArchive({ name, url }) {
+  async function readArchive({ name, url }, limit) {
     // Leaves out other languages, pictures, and big files that are neither a sample nor an answer.
     const wanted = (path, size) => !/\.(java|pas|py|class|jar|pdf|exe|o|png|jpe?g)$/i.test(path)
       && size <= (/\.(in|out|a|ans|expect)\b|(in|out)(put)?[-_.]?\d*\.txt$|(^|[-_/])(in|out)(put)?[-_./][^/]*\.txt$/i.test(path) ? MAX_TEXT : /\/style-\d-\d+\.txt$/.test(path) ? MAX_PICTURE : 200_000);
-    const files = await unpack(name, await file(url, MAX_ARCHIVE), wanted);
+    const { size, files } = await unpack(name, await file(url, MAX_ARCHIVE), wanted, Math.min(MAX_ARCHIVE, limit));
     const text = new TextDecoder();
-    return files.filter((f) => !f.bytes.subarray(0, 4000).includes(0)).map((f) => ({ path: f.path, text: text.decode(f.bytes) }));
+    const entries = files.filter((f) => !f.bytes.subarray(0, 4000).includes(0)).map((f) => ({ path: f.path, text: text.decode(f.bytes) }));
+    return { size, entries };
   }
-
-  /** A file that is attached without an archive, such as the template of CEOI24_covid and the grader of JOI26_voltage. */
-  const readSource = async ({ name, url }) => ({ path: name, text: new TextDecoder().decode(await file(url, MAX_TEXT)) });
 
   return {
     /** The rounds of one series of olympiads.js, newest first, and the problems of those that this page shows already. update.js reads the list with this. */
@@ -101,9 +130,11 @@ export function createClient({
     async loadProblem(alias, onProgress = () => {}) {
       if (!parser.ALIAS.test(alias)) throw new OjError('not_found', 'That is not an oj.uz problem.');
       const { account, handIn, attachments, pdfUrl, statement } = await page(`/problem/view/${alias}`, (doc) => parser.parseProblem(doc, alias, now()));
+      let remaining = MAX_PROBLEM_BYTES;
       if (pdfUrl) {
         onProgress('Getting the statement (a PDF) from oj.uz.');
         const pdf = await file(pdfUrl, MAX_PDF);
+        remaining -= pdf.byteLength;
         // Anything else would be kept as the statement and never show.
         if (!new TextDecoder('latin1').decode(pdf.subarray(0, 1024)).includes('%PDF-')) throw new OjError('unknown', 'The statement that oj.uz sent is not a PDF.');
         statement.pdf = base64(pdf);
@@ -116,13 +147,19 @@ export function createClient({
       let entries = [];
       let grader = null;
       try {
+        if (archives.length + single.length > MAX_ATTACHMENTS) throw new OjError('unknown', 'The problem has too many grader or sample attachments.');
         for (const archive of archives) {
-          const got = await readArchive(archive);
+          const { size, entries: got } = await readArchive(archive, remaining);
+          remaining -= size;
           grader ??= readGrader(got, handIn);
           entries = entries.concat(got);
         }
         if (!grader && single.length) {
-          for (const one of single) entries.push(await readSource(one));
+          for (const { name, url } of single) {
+            const bytes = await file(url, Math.min(MAX_TEXT, remaining));
+            remaining -= bytes.byteLength;
+            entries.push({ path: name, text: new TextDecoder().decode(bytes) });
+          }
           grader = readGrader(entries, handIn);
         }
       } catch (err) {

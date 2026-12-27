@@ -14,12 +14,6 @@ function address(url) {
 }
 const isLogin = (url) => /^\/login\/?$/.test(address(url)?.pathname ?? '');
 
-/** The submission id, only from an address of the form https://cses.fi/problemset/result/<digits>/ */
-function resultId(url) {
-  const id = Number(/^\/problemset\/result\/(\d+)\/?$/.exec(address(url)?.pathname ?? '')?.[1]);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
 function errorTexts(doc) {
   const shown = (el) => !el.closest('[hidden], [style*="display:none"], [style*="display: none"], pre, script, template');
   return Array.from(doc.querySelectorAll('.error, .error-message, .alert-error, .alert-danger'))
@@ -113,18 +107,17 @@ export function createClient({
   function post({ action, body }, submitPath, oldErrors) {
     const doubt = (code, text) => new CsesError(code, `${text} ${MAYBE}`, { maybeSubmitted: true });
     return limited(async (signal) => {
-      const res = await fetch(action, { method: 'POST', body, credentials: 'include', cache: 'no-store', redirect: 'follow', signal });
-      const submissionId = resultId(res.url);
-      // The address alone proves it, whatever the result page itself says.
-      if (submissionId && res.redirected) return { submissionId };
+      const res = await fetch(action, { method: 'POST', body, credentials: 'include', cache: 'no-store', redirect: 'manual', signal });
+      // Check the task's submissions separately; a redirect cannot tell us that CSES accepted the code.
+      if (res.type === 'opaqueredirect') return { submissionId: null };
 
-      if (!res.redirected && [400, 401, 403, 404, 405, 411, 413, 415, 422, 429].includes(res.status)) {
+      if ([400, 401, 403, 404, 405, 411, 413, 415, 422, 429].includes(res.status)) {
         throw new CsesError('rejected', `CSES refused the code (error ${res.status}). Reload the page, check that you are signed in, and try again.`);
       }
       if (isLogin(res.url)) throw doubt('unknown', 'CSES asked for a sign-in after the code was sent.');
       if (res.status !== 200) throw doubt('unknown', `CSES answered with error ${res.status} after the code was sent.`);
-      const doc = parseDocument(await res.text());
-      if (res.redirected && samePath(address(res.url)?.pathname ?? '', submitPath)) {
+      if (samePath(address(res.url)?.pathname ?? '', submitPath)) {
+        const doc = parseDocument(await res.text());
         // Only a message that was not on the page before is an answer to this submit.
         const fresh = errorTexts(doc).filter((t) => !oldErrors.includes(t));
         if (fresh.length) throw new CsesError('rejected', `CSES did not accept the code: ${[...new Set(fresh)].join(' ').slice(0, 300)}`);

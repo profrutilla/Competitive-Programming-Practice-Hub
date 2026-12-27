@@ -58,6 +58,7 @@
       if (atLogin()) return report('login');
       return report(CFP.isLoggedIn(document) ? 'no_form' : 'logged_out');
     }
+    if (location.origin !== 'https://codeforces.com' || !job.paths?.includes(location.pathname.replace(/\/$/, ''))) return report('no_form');
 
     // If the person presses Submit themselves (for example after a captcha), that is the one submission.
     let ours = false;
