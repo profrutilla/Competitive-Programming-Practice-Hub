@@ -1,4 +1,6 @@
 // One submission at a time, on any judge. Kept outside the problem screen so that leaving it loses nothing.
+import { isFinal } from '../core/cf.js';
+
 const byId = new Map();
 const listeners = new Set();
 let sending = false;
@@ -7,7 +9,7 @@ export const isSending = () => sending;
 export const submissionFor = (id) => byId.get(id) || null;
 export function onSubmission(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-export const isFinal = (s) => !!s && s.verdict != null && s.verdict !== 'TESTING';
+export { isFinal };
 
 // `event` must be the person's own click or key press.
 export async function submit(event, judge, problem, source, language) {

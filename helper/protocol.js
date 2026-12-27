@@ -1,11 +1,9 @@
 // Validation and URL rules shared by the service worker and the tests. No chrome.* here.
-import { contestArea } from '../core/cf.js';
+import { contestArea, isProblemIndex } from '../core/cf.js';
 
 export const APP_ORIGINS = ['http://127.0.0.1:4737', 'http://localhost:4737'];
 export const CF_ORIGIN = 'https://codeforces.com';
 export const MAX_SOURCE_BYTES = 64 * 1024;
-
-const INDEX_RE = /^[A-Z][0-9A-Z]{0,3}$/i;
 
 function originOf(url) {
   try { return new URL(url).origin; } catch { return null; }
@@ -34,7 +32,7 @@ export function validateRequest(msg) {
   }
   if (type !== 'statement' && type !== 'submit') return bad('Unknown request type.');
   if (!Number.isSafeInteger(contestId) || contestId <= 0) return bad('The contest number is not valid.');
-  if (typeof index !== 'string' || !INDEX_RE.test(index)) return bad('The problem letter is not valid.');
+  if (typeof index !== 'string' || !isProblemIndex(index)) return bad('The problem index is not valid.');
   const job = { reqId, type, contestId, index: index.toUpperCase() };
   if (type === 'submit') {
     if (typeof source !== 'string' || !source.trim()) return bad('There is no code to submit.');

@@ -1,6 +1,7 @@
 import { get, query } from './api.js';
 import { app, syncNow } from './state.js';
 import { ago, fill, h, ratingClass, ratingEl, select, store } from './dom.js';
+import { tagFilter } from './tag-filter.js';
 
 const TABS = [['upsolve', 'Upsolve'], ['suggested', 'Suggested'], ['problems', 'All problems']];
 // CSES and oj.uz can only be read by the browser extension. Tests set window.cfpCses to see them without one.
@@ -12,7 +13,6 @@ const scrolls = new Map();
 let seed = null;       // kept while the app is open, so going back shows the same suggestions
 let suggestFilter = null;
 export const resetSuggestFilter = () => { suggestFilter = null; }; // after the default range was changed
-let tagList = null;
 
 export function homeView(tab, params) {
   const summary = h('section', { class: 'summary', 'aria-label': 'Your progress' }, h('p', { class: 'muted' }, 'Loading'));
@@ -151,19 +151,7 @@ function ratingInput(name, label, value) {
   return h('label', null, label, h('input', { type: 'number', name, min: 800, max: 3500, step: 100, inputmode: 'numeric', value: value ?? '' }));
 }
 
-function tagFilter(value) {
-  const el = select({ name: 'tag' }, [['', 'Any tag'], ...(tagList || [])], value || '');
-  if (!tagList) {
-    get('/api/tags').then(({ tags }) => {
-      if (tags.length) tagList = tags;
-      const now = el.value;
-      fill(el, [['', 'Any tag'], ...tags.map((t) => [t, t])].map(([v, l]) => h('option', { value: v }, l)));
-      if (now && !tags.includes(now)) el.append(h('option', { value: now }, now));
-      el.value = now;
-    }).catch(() => {});
-  }
-  return h('label', null, 'Tag', el);
-}
+const loadTags = () => get('/api/tags');
 
 const readForm = (form) => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
 
@@ -198,8 +186,9 @@ function suggested() {
   }
   const area = listArea();
   const target = h('p', { class: 'muted intro' }, ' ');
+  const tags = tagFilter(suggestFilter?.tag, loadTags);
   const f = filterForm({ 'aria-label': 'Suggestion filters' }, [
-    ratingInput('min', 'Rating from', suggestFilter?.min), ratingInput('max', 'Rating to', suggestFilter?.max), tagFilter(suggestFilter?.tag),
+    ratingInput('min', 'Rating from', suggestFilter?.min), ratingInput('max', 'Rating to', suggestFilter?.max), tags.el,
     h('button', { type: 'button', class: 'primary', onclick: () => { seed = Math.floor(Math.random() * 1e9); load(); } }, 'New suggestions'),
   ], (values) => { suggestFilter = values; load(); });
   const load = () => {
@@ -215,7 +204,8 @@ function suggested() {
         : empty('No unsolved problem matches. Widen the rating range or choose another tag.');
     });
   };
-  return { el: h('section', { 'aria-label': 'Suggested' }, f.el, target, area.el), load, destroy: f.stop };
+  return { el: h('section', { 'aria-label': 'Suggested' }, f.el, target, area.el),
+    load() { tags.refresh(); return load(); }, destroy: f.stop };
 }
 
 function allProblems(params) {
@@ -223,9 +213,10 @@ function allProblems(params) {
   for (const k of Object.keys(filter)) if (params.get(k)) filter[k] = params.get(k);
   let page = Math.max(1, Number(params.get('page')) || 1);
   const area = listArea();
+  const tags = tagFilter(filter.tag, loadTags);
   const f = filterForm({ role: 'search', 'aria-label': 'Problem filters' }, [
     h('label', { class: 'grow' }, 'Search', h('input', { type: 'search', name: 'q', placeholder: 'Name or number, like 1519B', value: filter.q, autocomplete: 'off' })),
-    ratingInput('min', 'Rating from', filter.min), ratingInput('max', 'Rating to', filter.max), tagFilter(filter.tag),
+    ratingInput('min', 'Rating from', filter.min), ratingInput('max', 'Rating to', filter.max), tags.el,
     h('label', null, 'Show', select({ name: 'status' },
       [['all', 'All'], ['unsolved', 'Unsolved'], ['attempted', 'Attempted'], ['solved', 'Solved']], filter.status)),
   ], (values) => { filter = values; page = 1; load(); });
@@ -246,5 +237,6 @@ function allProblems(params) {
       ];
     });
   };
-  return { el: h('section', { 'aria-label': 'All problems' }, f.el, area.el), load, destroy: f.stop };
+  return { el: h('section', { 'aria-label': 'All problems' }, f.el, area.el),
+    load() { tags.refresh(); return load(); }, destroy: f.stop };
 }

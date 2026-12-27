@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { csesAvailable, homeView, otherHomeView } from './home.js';
 import { settingsView } from './settings.js';
 import { welcomeView } from './welcome.js';
+import { parseProblemKey } from '../core/cf.js';
 
 const main = document.getElementById('main');
 const offline = document.getElementById('offline');
@@ -19,7 +20,8 @@ const OTHERS = {
 function parse() {
   const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
   const parts = path.split('/');
-  if (parts[0] === 'p' && /^\d{1,8}[A-Z]\d{0,2}$/i.test(parts[1] || '')) return { name: 'problem', id: parts[1].toUpperCase() };
+  const problem = parts[0] === 'p' && parseProblemKey(parts[1] || '');
+  if (problem) return { name: 'problem', id: problem };
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'cses' && csesAvailable()) {
     if (/^[1-9]\d{0,7}$/.test(parts[1] || '')) return { name: 'problem', id: `CSES-${Number(parts[1])}`, from: 'cses', key: Number(parts[1]) };

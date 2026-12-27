@@ -1,12 +1,11 @@
 // Pure functions over the problem catalogue and the person's submissions.
-import { contestArea, isFinal } from './cf.js';
+import { contestArea, isFinal, problemKey } from './cf.js';
 
 export const submissionUrl = (s) => `https://codeforces.com/${contestArea(s.contestId)}/${s.contestId}/submission/${s.id}`;
 const problemUrl = (p) => (contestArea(p.contestId) === 'gym'
   ? `https://codeforces.com/gym/${p.contestId}/problem/${p.index}`
   : `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`);
 
-const idOf = (p) => `${p.contestId}${p.index}`;
 const byIndex = new Intl.Collator('en', { numeric: true }).compare;
 const newestFirst = (a, b) => b.contestId - a.contestId || byIndex(a.index, b.index);
 
@@ -15,10 +14,10 @@ export function buildView({ catalogue, submissions, ratedContests }) {
   const solvedIds = new Set();
   const attemptedIds = new Set();
   const judgedIds = new Set(); // attempts that compiled
-  const raw = new Map(catalogue.map((p) => [idOf(p), p]));
+  const raw = new Map(catalogue.map((p) => [problemKey(p), p]));
 
   for (const s of submissions) {
-    const id = idOf(s);
+    const id = problemKey(s);
     // Shared Div. 1 / Div. 2 problems are listed under only one of the two contests.
     if (!raw.has(id)) raw.set(id, { ...s, solvedCount: null });
     if (s.verdict === 'OK') {
@@ -30,7 +29,7 @@ export function buildView({ catalogue, submissions, ratedContests }) {
   }
 
   const problems = [...raw.values()].map((p) => {
-    const id = idOf(p);
+    const id = problemKey(p);
     return {
       id,
       contestId: p.contestId,

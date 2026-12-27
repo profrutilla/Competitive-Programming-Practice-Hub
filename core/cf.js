@@ -4,6 +4,10 @@
 export const DEFAULT_GAP_MS = 2100;
 const API = 'https://codeforces.com/api/';
 export const contestArea = (contestId) => (contestId >= 100_000 ? 'gym' : 'contest');
+const NUMERIC_INDEX = /^\d{1,4}$/;
+export const isProblemIndex = (index) => NUMERIC_INDEX.test(index) || /^[A-Z][A-Z0-9]{0,3}$/i.test(index);
+export const problemKey = ({ contestId, index }) => `${contestId}${NUMERIC_INDEX.test(index) ? '-' : ''}${index.toUpperCase()}`;
+export const parseProblemKey = (key) => /^\d{1,8}(?:-\d{1,4}|[A-Z][A-Z0-9]{0,3})$/i.test(key) ? key.toUpperCase() : null;
 
 /** kind: 'network' | 'bad_response' | 'api' | 'not_found' | 'limit' | 'aborted' */
 export class CfError extends Error {
@@ -110,14 +114,14 @@ export function createCfClient({ fetch = globalThis.fetch, minGapMs = DEFAULT_GA
       const result = await call('problemset.problems', {}, { signal });
       const problems = list(result?.problems);
       if (!problems.length) throw new CfError('bad_response', 'Codeforces sent an empty problem list.');
-      const counts = new Map(list(result.problemStatistics ?? []).map((s) => [`${s.contestId}${s.index}`, s.solvedCount]));
+      const counts = new Map(list(result.problemStatistics ?? []).map((s) => [problemKey(s), s.solvedCount]));
       return problems.filter((p) => p.contestId && p.index).map((p) => ({
         contestId: p.contestId,
         index: p.index,
         name: p.name,
         rating: p.rating ?? null,
         tags: p.tags ?? [],
-        solvedCount: counts.get(`${p.contestId}${p.index}`) ?? null,
+        solvedCount: counts.get(problemKey(p)) ?? null,
       }));
     },
   };
@@ -125,7 +129,7 @@ export function createCfClient({ fetch = globalThis.fetch, minGapMs = DEFAULT_GA
 
 const RUNNING = new Set(['TESTING', 'SUBMITTED']);
 /** null while the submission is still queued or being judged. */
-export const isFinal = (sub) => sub.verdict !== null && !RUNNING.has(sub.verdict);
+export const isFinal = (sub) => sub?.verdict != null && !RUNNING.has(sub.verdict);
 
 function toSubmission(s) {
   const p = s.problem ?? {};
