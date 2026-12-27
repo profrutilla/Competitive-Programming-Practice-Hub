@@ -12,13 +12,36 @@ const COMPILER_FILES = [
   './clang/llvm.core.wasm', './clang/llvm.core2.wasm', './clang/llvm.core3.wasm', './clang/llvm.core4.wasm',
   './clang/cpp17.pch', './clang/cpp20.pch', './clang/cpp23.pch', './clang/support.o',
 ];
+const WASM_MAGIC = [0x00, 0x61, 0x73, 0x6d];
+
+async function hasCompilerBytes(response, wasm) {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return false;
+  }
+  const reader = response.body.getReader();
+  let offset = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return false;
+      if (!wasm && value.length) return true;
+      for (const byte of value) {
+        if (byte !== WASM_MAGIC[offset++]) return false;
+        if (offset === WASM_MAGIC.length) return true;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function findCompiler(fetch = globalThis.fetch) {
   const available = await Promise.all(COMPILER_FILES.map(async (file) => {
     try {
       const response = await fetch(new URL(file, import.meta.url));
-      // Existence is enough; don't read the compiler binaries into memory here.
-      await response.body?.cancel();
-      return response.ok;
+      return await hasCompilerBytes(response, file.endsWith('.wasm'));
     } catch { return false; }
   }));
   return available.every(Boolean) ? {
@@ -80,13 +103,13 @@ async function build(job) {
 // The graders of JOI (and some others) check the answer themselves and say so.
 const WRONG = /^\s*(case #\d+: *)?(wrong answer|incorrect)\b/im;
 const RIGHT = /^\s*(case #\d+: *)?(accepted|correct)\b/i;
-const NEGATED = /\bfalse\p{P}*\s*$/iu;
+const NEGATED = /\bfalse\b/i;
 // They say "Accepted" to every answer in the right form, and the numbers after it matter: JOI21_ancient_machine, JOI17_broken_device.
 const ANY_ANSWER = /\bgood_count\b|\bmin_wa\b/;
 
 /**
  * 'failed' or 'passed' when the official grader says so, else null. Other stdout can be unchecked answers (JOI24_spy3,
- * JOI22_flights). A positive line ending in "false" also cannot establish a verdict (JOI26_voltage).
+ * JOI22_flights). A positive line containing "false" also cannot establish a verdict (JOI26_voltage).
  */
 export function graderSays({ stdout, stderr }, { files }) {
   if (WRONG.test(stdout) || WRONG.test(stderr)) return 'failed';

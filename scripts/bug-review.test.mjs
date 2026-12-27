@@ -75,10 +75,10 @@ test('signed decimal tokens accept omitted leading digits but integers remain ex
   }
 });
 
-test('contradictory grader lines invalidate a pass regardless of stream and punctuation', () => {
+test('contradictory grader lines invalidate a pass regardless of stream or trailing explanation', () => {
   const grader = { files: {} };
   const verdict = (stdout, stderr) => graderSays({ stdout, stderr }, grader);
-  for (const diagnostic of ['Correct false', 'Correct false.', 'Accepted false!']) {
+  for (const diagnostic of ['Correct false', 'Correct false.', 'Accepted false!', 'Correct false (case 2)', 'Correct: false (0/1)']) {
     assert.equal(verdict(`Accepted\n${diagnostic}`, ''), null);
     assert.equal(verdict('', `Accepted\n${diagnostic}`), null);
     assert.equal(verdict('Accepted', diagnostic), null);
@@ -89,6 +89,10 @@ test('contradictory grader lines invalidate a pass regardless of stream and punc
   assert.equal(verdict('Correct false\nWrong answer', ''), 'failed');
   assert.equal(verdict('', 'Correct false\nWrong answer'), 'failed');
   assert.equal(verdict('Correct false', 'Wrong answer'), 'failed');
+  assert.equal(verdict('Correct false (case 2)\nWrong answer', ''), 'failed');
+  assert.equal(verdict('', 'Correct false (case 2)\nWrong answer'), 'failed');
+  assert.equal(verdict('Accepted', ''), 'passed');
+  assert.equal(verdict('', 'Correct'), 'passed');
   assert.equal(verdict('', 'log\nAccepted'), 'passed');
 });
 
@@ -186,6 +190,19 @@ test('tag options refresh after an empty catalogue and retain the selected tag',
   assert.equal(picker.value, 'math');
 });
 
+function compilerResponse(path, {
+  chunks = path.endsWith('.wasm') ? [[0x00, 0x61], [0x73, 0x6d]] : [[1]],
+  status = 200, cancel,
+} = {}) {
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(Uint8Array.from(chunk));
+      if (!cancel) controller.close();
+    },
+    cancel,
+  }), { status });
+}
+
 test('compiler discovery checks all release files and treats unavailable resources as missing', async () => {
   const requested = [];
   const files = [
@@ -196,11 +213,27 @@ test('compiler discovery checks all release files and treats unavailable resourc
   let cancelled = 0;
   const fetch = async ({ pathname }) => {
     requested.push(pathname.slice(pathname.lastIndexOf('/js/')));
-    return { ok: true, body: { async cancel() { cancelled++; } } };
+    return compilerResponse(pathname, { cancel() { cancelled++; } });
   };
   assert.equal((await findCompiler(fetch)).name, 'Clang');
   assert.deepEqual(requested.sort(), files.sort());
   assert.equal(cancelled, files.length);
-  assert.equal(await findCompiler(async ({ pathname }) => ({ ok: !pathname.endsWith('/cpp20.pch') })), null);
+  assert.equal(await findCompiler(async ({ pathname }) =>
+    compilerResponse(pathname, { status: pathname.endsWith('/cpp20.pch') ? 404 : 200 })), null);
   assert.equal(await findCompiler(async () => { throw new TypeError('File missing'); }), null);
+});
+
+test('compiler discovery rejects empty files and invalid or truncated WebAssembly headers', async () => {
+  for (const [file, chunks] of [
+    ['bundle.js', []],
+    ['llvm.core.wasm', []],
+    ['llvm.core.wasm', [[0x00, 0x61], [0x73, 0x00]]],
+    ['llvm.core.wasm', [[0x00, 0x61, 0x73]]],
+  ]) {
+    const fetch = async ({ pathname }) => compilerResponse(pathname, pathname.endsWith(`/${file}`) ? { chunks } : {});
+    assert.equal(await findCompiler(fetch), null);
+  }
+  const found = await findCompiler(async ({ pathname }) => compilerResponse(pathname));
+  assert.equal(found.name, 'Clang');
+  assert.equal(found.version, '22');
 });
