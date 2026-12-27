@@ -75,6 +75,32 @@ test('signed decimal tokens accept omitted leading digits but integers remain ex
   }
 });
 
+test('contradictory grader lines invalidate a pass regardless of stream and punctuation', () => {
+  const grader = { files: {} };
+  const verdict = (stdout, stderr) => graderSays({ stdout, stderr }, grader);
+  for (const diagnostic of ['Correct false', 'Correct false.', 'Accepted false!']) {
+    assert.equal(verdict(`Accepted\n${diagnostic}`, ''), null);
+    assert.equal(verdict('', `Accepted\n${diagnostic}`), null);
+    assert.equal(verdict('Accepted', diagnostic), null);
+    assert.equal(verdict(diagnostic, 'Accepted'), null);
+    assert.equal(verdict(diagnostic, ''), null);
+    assert.equal(verdict('', diagnostic), null);
+  }
+  assert.equal(verdict('Correct false\nWrong answer', ''), 'failed');
+  assert.equal(verdict('', 'Correct false\nWrong answer'), 'failed');
+  assert.equal(verdict('Correct false', 'Wrong answer'), 'failed');
+  assert.equal(verdict('', 'log\nAccepted'), 'passed');
+});
+
+test('scientific notation and decimals match in either position', () => {
+  assert.ok(sameTokens('5e-1', '0.5'));
+  assert.ok(sameTokens('0.5', '5e-1'));
+  assert.ok(sameTokens('0.5000001', '5.0E-1'));
+  assert.equal(sameTokens('0.6', '5e-1'), false);
+  assert.equal(sameTokens('05', '5'), false);
+  assert.equal(sameTokens('word', '5e-1'), false);
+});
+
 test('numeric Codeforces indexes have unique routable IDs and retain leading zeroes', async () => {
   const catalogue = Array.from({ length: 14 }, (_, i) => ({
     contestId: 921, index: String(i + 1).padStart(2, '0'), name: `Labyrinth-${i + 1}`, tags: [],
