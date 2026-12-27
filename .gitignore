@@ -1,0 +1,12 @@
+/js/clang/*
+!/js/clang/.gitkeep
+/clang-assets.zip
+
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+*.tmp
