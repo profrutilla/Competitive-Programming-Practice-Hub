@@ -13,7 +13,7 @@
    node scripts/setup-clang.mjs
    ```
 
-   The roughly 173 MB of compiler files are not included in the checkout. The script normally downloads and verifies `clang-assets.zip` from the [compiler asset release](https://github.com/profrutilla/Competitive-Programming-Practice-Hub/releases/tag/clang-assets-v1). **The release download currently returns HTTP 404.** Local C++ runs from a fresh checkout require the matching archive until the release asset is published. If you already have that archive, install it with `node scripts/setup-clang.mjs --from "path/to/clang-assets.zip"`.
+   The roughly 173 MB of compiler files are not included in the checkout. The script normally downloads and verifies `clang-assets.zip` from the [compiler asset release](https://github.com/profrutilla/Competitive-Programming-Practice-Hub/releases/tag/clang-assets-v1). ** Local C++ runs from a fresh checkout require the matching archive until the release asset is published. If you already have that archive, install it with `node scripts/setup-clang.mjs --from "path/to/clang-assets.zip"`.
 3. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, then choose **Load unpacked** and select the repository root.
 4. Open **CF Practice** from the toolbar. Enter your Codeforces handle when prompted, and sign in on each judge's own site before submitting there.
 
